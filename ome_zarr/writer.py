@@ -10,7 +10,7 @@ import dask.array as da
 import numpy as np
 import zarr
 from numcodecs import Blosc
-from ome_zarr_models.common.image_label_types import LabelBase
+from ome_zarr_models.common.image_label_types import LabelBase as Label
 from zarr.storage import StoreLike
 
 from . import USE_DASK_ARRAY_KWARGS
@@ -1215,7 +1215,7 @@ def write_labels(
     scale: dict[str, float] | None = None,
     axes_units: dict[str, str] | None = None,
     compute: bool = True,
-    **metadata: JSONDict,
+    **metadata: JSONDict | Label | None,
 ) -> list:
     """
     Write image label data to disk, including multiscale and image-label metadata.
@@ -1289,7 +1289,9 @@ def write_labels(
         e.g. {"t": "millisecond", "z": "micrometer", "y": "micrometer", "x": "micrometer"}.
         For a list of recommended units, see [ngff specification](https://ngff.openmicroscopy.org/specifications/0.5/index.html#axes-metadata).
     `**metadata` : dict
-        Additional metadata to store, i.e. {"image-label": {...}}. This is passed through to the image-label metadata.
+        Additional metadata to store, i.e. {"image-label": Label(...)}, where `Label` is
+        `ome_zarr_models.common.image_label_types.LabelBase`. This is passed through to the image-label metadata.
+        Passing the image-label as a dict is deprecated and will be removed in a future version.
 
     Returns
     -------
@@ -1321,7 +1323,13 @@ def write_labels(
 
     image_label = metadata.get("image-label")
     if isinstance(image_label, dict):
-        image_label = LabelBase.model_validate(image_label)
+        msg = (
+            "Passing 'image-label' as a dict is deprecated and will be removed "
+            "in a future version. Please pass an instance of "
+            "`ome_zarr_models.common.image_label_types.LabelBase` instead."
+        )
+        warnings.warn(msg, DeprecationWarning)
+        image_label = Label.model_validate(image_label)
 
     if coordinate_transformations is not None:
         msg = (

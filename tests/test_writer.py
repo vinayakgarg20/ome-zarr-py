@@ -1,6 +1,7 @@
 import json
 import pathlib
 import re
+from contextlib import nullcontext
 from typing import Any
 
 import dask.array as da
@@ -9,6 +10,7 @@ import pytest
 import zarr
 from dask import persist
 from numcodecs import Blosc
+from ome_zarr_models.common.image_label_types import LabelBase
 from ome_zarr_models.v04 import HCS as Models04HCS
 from ome_zarr_models.v04 import Image as Models04Image
 from ome_zarr_models.v04 import Labels as Models04Labels
@@ -2127,18 +2129,26 @@ class TestLabelWriter:
         assert jobs
         write_labels(labels, self.root_v3, name="eager", axes="yx")
 
-    def test_write_labels_image_label_dict(self):
+    @pytest.mark.parametrize("as_dict", [True, False])
+    def test_write_labels_image_label(self, as_dict):
         colors = [{"label-value": 1, "rgba": [255, 0, 0, 255]}]
+        image_label = {"colors": colors}
+        if as_dict:
+            context = pytest.warns(DeprecationWarning, match="image-label")
+        else:
+            image_label = LabelBase.model_validate(image_label)
+            context = nullcontext()
         labels = np.zeros((64, 64), dtype=np.uint8)
-        write_labels(
-            labels,
-            self.root_v3,
-            name="cells",
-            axes="yx",
-            **{"image-label": {"colors": colors}},
-        )
-        image_label = self.root_v3["labels/cells"].attrs["ome"]["image-label"]
-        assert image_label["colors"] == colors
+        with context:
+            write_labels(
+                labels,
+                self.root_v3,
+                name="cells",
+                axes="yx",
+                **{"image-label": image_label},
+            )
+        written = self.root_v3["labels/cells"].attrs["ome"]["image-label"]
+        assert written["colors"] == colors
 
     @pytest.mark.parametrize(
         "fmt",
