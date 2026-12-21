@@ -2129,26 +2129,44 @@ class TestLabelWriter:
         assert jobs
         write_labels(labels, self.root_v3, name="eager", axes="yx")
 
-    @pytest.mark.parametrize("as_dict", [True, False])
-    def test_write_labels_image_label(self, as_dict):
+    @pytest.mark.parametrize(
+        "as_dict, in_metadata, warning",
+        [
+            (False, False, None),
+            (True, False, "as a dict"),
+            (False, True, "in `\\*\\*metadata`"),
+        ],
+    )
+    def test_write_labels_image_label(self, as_dict, in_metadata, warning):
         colors = [{"label-value": 1, "rgba": [255, 0, 0, 255]}]
         image_label = {"colors": colors}
-        if as_dict:
-            context = pytest.warns(DeprecationWarning, match="image-label")
-        else:
+        if not as_dict:
             image_label = LabelBase.model_validate(image_label)
+        if in_metadata:
+            kwargs = {"image-label": image_label}
+        else:
+            kwargs = {"image_label": image_label}
+        if warning is None:
             context = nullcontext()
+        else:
+            context = pytest.warns(DeprecationWarning, match=warning)
         labels = np.zeros((64, 64), dtype=np.uint8)
         with context:
+            write_labels(labels, self.root_v3, name="cells", axes="yx", **kwargs)
+        written = self.root_v3["labels/cells"].attrs["ome"]["image-label"]
+        assert written["colors"] == colors
+
+    def test_write_labels_image_label_twice(self):
+        image_label = LabelBase.model_validate({"colors": []})
+        labels = np.zeros((64, 64), dtype=np.uint8)
+        with pytest.raises(TypeError, match="not both"):
             write_labels(
                 labels,
                 self.root_v3,
-                name="cells",
                 axes="yx",
+                image_label=image_label,
                 **{"image-label": image_label},
             )
-        written = self.root_v3["labels/cells"].attrs["ome"]["image-label"]
-        assert written["colors"] == colors
 
     @pytest.mark.parametrize(
         "fmt",

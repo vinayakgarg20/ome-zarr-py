@@ -1215,6 +1215,7 @@ def write_labels(
     scale: dict[str, float] | None = None,
     axes_units: dict[str, str] | None = None,
     compute: bool = True,
+    image_label: Label | JSONDict | None = None,
     **metadata: JSONDict | Label | None,
 ) -> list:
     """
@@ -1288,10 +1289,12 @@ def write_labels(
         The physical units for each dimension,
         e.g. {"t": "millisecond", "z": "micrometer", "y": "micrometer", "x": "micrometer"}.
         For a list of recommended units, see [ngff specification](https://ngff.openmicroscopy.org/specifications/0.5/index.html#axes-metadata).
+    image_label : ome_zarr_models.common.image_label_types.LabelBase, optional
+        The image-label metadata (colors, properties, source) to write for this label image.
+        Passing it as a dict is deprecated and will be removed in a future version.
     `**metadata` : dict
-        Additional metadata to store, i.e. {"image-label": Label(...)}, where `Label` is
-        `ome_zarr_models.common.image_label_types.LabelBase`. This is passed through to the image-label metadata.
-        Passing the image-label as a dict is deprecated and will be removed in a future version.
+        [DEPRECATED] Passing the image-label metadata as `**{"image-label": ...}` is deprecated
+        and will be removed in a future version. Use `image_label` instead.
 
     Returns
     -------
@@ -1321,7 +1324,19 @@ def write_labels(
     if method is None:
         method = Methods.NEAREST
 
-    image_label = metadata.get("image-label")
+    if "image-label" in metadata:
+        if image_label is not None:
+            raise TypeError(
+                "Pass the image-label metadata either as `image_label` or as "
+                "'image-label' in `**metadata`, not both."
+            )
+        msg = (
+            "Passing 'image-label' in `**metadata` is deprecated and will be "
+            "removed in a future version. Please use the `image_label` argument "
+            "instead."
+        )
+        warnings.warn(msg, DeprecationWarning)
+        image_label = metadata["image-label"]
     if isinstance(image_label, dict):
         msg = (
             "Passing 'image-label' as a dict is deprecated and will be removed "
